@@ -1,0 +1,64 @@
+schema_version = "1.2"
+artifacts = []
+
+[task]
+name = "data-agent-train-v1/0063_228_63228280_qa_4"
+description = "Which group (employees who left vs. employees who stayed) has a higher average rate of work accidents?"
+authors = []
+keywords = ["data-agent", "data-analysis", "kaggle"]
+
+[metadata]
+source_dataset = "jupyter-agent/jupyter-agent-dataset"
+source_row_id = "0063/228/63228280.ipynb_qa_4"
+kaggle_dataset_name = "giripujar/hr-analytics"
+gold_answer = "Employees who stayed (0.175009 accidents per employee) have a higher average work accident rate than those who left (0.047326 accidents per employee)."
+reward_mode_initial = "llm_judge_long"
+package_tier = 1
+difficulty_level = 0
+
+[environment]
+build_timeout_sec = 600.0
+os = "linux"
+cpus = 1
+memory_mb = 1024
+storage_mb = 5120
+gpus = 0
+allow_internet = true
+mcp_servers = []
+
+# Pre-agent hook: Harbor runs the command AFTER container start and BEFORE the
+# agent setup begins. We use it to pull this task's bucket prefix into
+# /home/user/input/. See environment/pull_bucket.py.
+[environment.healthcheck]
+command = "python3 /opt/pull_bucket.py && [ -n \"$(ls /home/user/input)\" ]"
+interval_sec = 2.0
+timeout_sec = 180.0
+start_period_sec = 5.0
+start_interval_sec = 2.0
+retries = 30
+
+[environment.env]
+HF_BUCKET = "AdithyaSK/jupyter-agent-kaggle-all"
+BUCKET_PREFIX = "giripujar__hr-analytics"
+HF_TOKEN = "${HF_TOKEN}"
+KAGGLE_DATASET_NAME = "giripujar/hr-analytics"
+
+[verifier]
+timeout_sec = 120.0
+
+[verifier.env]
+EXPECTED_ANSWER = "Employees who stayed (0.175009 accidents per employee) have a higher average work accident rate than those who left (0.047326 accidents per employee)."
+QUESTION = "Which group (employees who left vs. employees who stayed) has a higher average rate of work accidents?"
+REWARD_MODE = "llm_judge_long"
+ATOL = "0.0"
+RTOL = "0.0"
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+
+[agent]
+# Capped at 600s (10 min) to kill the long-tail stuck-agent cases without
+# cutting off legitimate complex trials. Median Phase B trial is 60-120s;
+# legitimate L4/L5 tasks can hit 200-300s; anything past 600s is almost
+# certainly a stuck agent loop.
+timeout_sec = 600.0
+
+[solution.env]
