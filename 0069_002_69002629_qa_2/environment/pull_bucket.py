@@ -13,7 +13,7 @@ from huggingface_hub import download_bucket_files, list_bucket_tree
 
 
 def main() -> int:
-    bucket = os.environ["HF_BUCKET"]
+    bucket = os.environ.get("HF_BUCKET") or "AdithyaSK/jupyter-agent-kaggle-all"
     prefix = os.environ["BUCKET_PREFIX"].rstrip("/") + "/"
     dest = Path("/home/user/input")
     dest.mkdir(parents=True, exist_ok=True)
