@@ -2,6 +2,7 @@
 import base64
 import json
 import os
+import tomllib
 from pathlib import Path
 
 from openreward import AsyncOpenReward, SandboxSettings
@@ -138,6 +139,8 @@ class DataAgentTrain(Environment):
         self.parsed_task_spec = TaskSpec.model_validate(task_spec)
         
         self.or_client = AsyncOpenReward(api_key=secrets.get("api_key"))
+        # HF_TOKEN is needed at setup() to pull the task's Kaggle data from the bucket.
+        self._hf_token = secrets.get("HF_TOKEN", "")
         self.task_dir = get_task_directory(self.parsed_task_spec)
         self.task_docker_image = get_task_docker_image(self.parsed_task_spec)
         self.sandbox_settings = SandboxSettings(
@@ -148,8 +151,30 @@ class DataAgentTrain(Environment):
         self.sandbox = self.or_client.sandbox(self.sandbox_settings)
 
     async def setup(self):
-        """Start the sandbox."""
+        """Start the sandbox, then stage the task's Kaggle data.
+
+        Harbor would run the task's [environment.healthcheck] (pull_bucket.py) after
+        container start; harbor2or doesn't carry that over, so we run it here. The
+        script is baked into the image at /opt and reads HF_BUCKET/BUCKET_PREFIX/HF_TOKEN.
+        """
         await self.sandbox.start()
+
+        env = {}
+        toml_path = self.task_dir / "task.toml"
+        if toml_path.exists():
+            cfg = tomllib.loads(toml_path.read_text())
+            env = (cfg.get("environment", {}) or {}).get("env", {}) or {}
+        bucket = env.get("HF_BUCKET", "AdithyaSK/jupyter-agent-kaggle-all")
+        prefix = env.get("BUCKET_PREFIX", "")
+        if prefix:
+            cmd = (
+                f'HF_BUCKET="{bucket}" BUCKET_PREFIX="{prefix}" '
+                f'HF_TOKEN="{self._hf_token}" python3 /opt/pull_bucket.py'
+            )
+            out, rc = await self.sandbox.run(cmd)
+            # Best-effort: surface failures in logs but don't hard-block the episode.
+            if rc != 0:
+                print(f"[setup] pull_bucket exit={rc}: {out}", flush=True)
 
     async def teardown(self):
         """Stop the sandbox."""
