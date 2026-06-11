@@ -86,7 +86,7 @@ def read_file(path: Path) -> str:
 
 
 IMAGE_PREFIX = "docker.io/savatar101/env-data-agent-train"
-ENVIRONMENT_NAME = "AdithyaSK/data-agent-train"
+ENVIRONMENT_NAME = "adithyask/DataAgent"
 
 
 class BashInput(BaseModel):
