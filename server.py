@@ -139,8 +139,9 @@ class DataAgentTrain(Environment):
         self.parsed_task_spec = TaskSpec.model_validate(task_spec)
         
         self.or_client = AsyncOpenReward(api_key=secrets.get("api_key"))
-        # HF_TOKEN is needed at setup() to pull the task's Kaggle data from the bucket.
+        # HF_TOKEN: pull Kaggle data at setup(). OPENAI_API_KEY: llm_judge grader at submit.
         self._hf_token = secrets.get("HF_TOKEN", "")
+        self._openai_key = secrets.get("OPENAI_API_KEY", "")
         self.task_dir = get_task_directory(self.parsed_task_spec)
         self.task_docker_image = get_task_docker_image(self.parsed_task_spec)
         self.sandbox_settings = SandboxSettings(
@@ -287,7 +288,18 @@ class DataAgentTrain(Environment):
                     await self.sandbox.run(f"mkdir -p /tests/{rel_path.parent}")
                 await self.sandbox.upload(item, dest)
         
-        test_script_output, test_script_code = await self.sandbox.run("bash /tests/test.sh")
+        # Inject [verifier.env] (EXPECTED_ANSWER, REWARD_MODE, ATOL/RTOL, QUESTION,
+        # OPENAI_API_KEY) the way Harbor's verifier would — grader.py reads these
+        # from the environment. Without this the grader sees gold='' → reward 0.0.
+        vexports = ""
+        toml_path = self.task_dir / "task.toml"
+        if toml_path.exists():
+            ver_env = (tomllib.loads(toml_path.read_text()).get("verifier", {}) or {}).get("env", {}) or {}
+            for k, v in ver_env.items():
+                val = self._openai_key if v == "${OPENAI_API_KEY}" else str(v)
+                vexports += f"export {k}={json.dumps(val)}; "
+
+        test_script_output, test_script_code = await self.sandbox.run(f"{vexports}bash /tests/test.sh")
         
         # Read reward from either reward.txt or reward.json
         reward = 0.0
